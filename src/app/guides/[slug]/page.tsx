@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Landscape } from "@/components/guides/Landscape";
 import { notFound } from "next/navigation";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -47,6 +48,7 @@ export default async function GuideDetailPage({
             {guide.title}
           </h1>
           <p className="mt-3 text-base leading-relaxed text-[#b6b4ad]">{guide.summary}</p>
+          <Landscape />
         </header>
 
         <div className="mt-10 grid gap-10 lg:grid-cols-12">

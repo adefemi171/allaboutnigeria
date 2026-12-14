@@ -1,3 +1,4 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
 import type { RouteLine } from "@/lib/lagos-voxel-mesher";
 
@@ -52,75 +53,79 @@ export function vehicleLabel(kind: VehicleKind, isLagos: boolean, capital: strin
   return "City Car";
 }
 
+// Cache the rigid body once per livery. Coloured vertices let the wheels,
+// glass, bumpers and panels share a single draw call for every vehicle.
+const bodies = new Map<string, THREE.Mesh>();
 export function buildVehicleMesh(kind: VehicleKind, isLagos: boolean): THREE.Group {
   const g = new THREE.Group();
-  if (kind === "danfo") {
-    // Lagos = Yellow Danfo; Abuja/Other states = Green/White Metro Bus or Yellow Keke/Taxi
-    const bodyColor = isLagos ? 0xf5b800 : 0x10b981;
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 2.4, 5.4),
-      new THREE.MeshLambertMaterial({ color: bodyColor })
-    );
-    body.position.y = 1.4;
-    g.add(body);
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(2.66, 0.45, 5.44),
-      new THREE.MeshLambertMaterial({ color: isLagos ? 0x18181b : 0xf8fafc })
-    );
-    stripe.position.y = 1.25;
-    g.add(stripe);
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.9, 3.8),
-      new THREE.MeshLambertMaterial({ color: 0x1f2937 })
-    );
-    cabin.position.set(0, 2.1, -0.2);
-    g.add(cabin);
-  } else if (kind === "brt") {
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(2.8, 3.1, 10.5),
-      new THREE.MeshLambertMaterial({ color: 0x1d70b8 })
-    );
-    body.position.y = 1.8;
-    g.add(body);
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.35, 9.6),
-      new THREE.MeshLambertMaterial({ color: 0xe5e7eb })
-    );
-    roof.position.y = 3.5;
-    g.add(roof);
-  } else if (kind === "ferry") {
-    const hull = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, 1.4, 14.0),
-      new THREE.MeshLambertMaterial({ color: 0xf8fafc })
-    );
-    hull.position.y = 0.7;
-    g.add(hull);
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 1.9, 9.2),
-      new THREE.MeshLambertMaterial({ color: 0x0284c7 })
-    );
-    cabin.position.set(0, 2.2, -0.5);
-    g.add(cabin);
-  } else {
-    const colors = [0xe4e4e7, 0xdc2626, 0x334155, 0x10b981, 0xf8fafc];
-    const col = colors[Math.floor(Math.random() * colors.length)];
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 1.4, 4.4),
-      new THREE.MeshLambertMaterial({ color: col })
-    );
-    body.position.y = 0.9;
-    g.add(body);
+  const bus = kind === "brt";
+  const van = kind === "danfo";
+  const boat = kind === "ferry";
+  const paint = bus ? 0x1d70b8 : van ? (isLagos ? 0xf5b800 : 0x10b981) : boat ? 0xf4f7f8
+    : [0xe4e4e7, 0xb94337, 0x334155, 0x277859, 0xd9aa67][Math.floor(Math.random()*5)];
+  const length = bus ? 10.5 : boat ? 14 : van ? 5.4 : 4.4;
+  const key = kind + paint;
+  let body = bodies.get(key);
+  if (!body) {
+    const parts: THREE.BufferGeometry[] = [];
+    function part(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) {
+      const tint = new THREE.Color(color);
+      const data = new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3);
+      for (let i = 0; i < data.count; i++) data.setXYZ(i, tint.r, tint.g, tint.b);
+      geo.setAttribute("color", data);
+      parts.push(geo.translate(x, y, z));
+    }
+    function box(color: number, x: number, y: number, z: number, w: number, h: number, d: number) {
+      part(new THREE.BoxGeometry(w, h, d), color, x, y, z);
+    }
+    const glass = 0x244155, trim = 0x151d27;
+    const w = boat ? 5.2 : bus ? 2.8 : van ? 2.5 : 2;
+    const height = boat ? 1.4 : bus ? 1.97 : van ? 1.55 : 1;
+    const roof = boat ? 3.2 : bus ? 3.32 : van ? 2.54 : 1.59;
+    const span = boat ? 9.2 : bus || van ? length - .26 : 2.58;
+    const cabin = boat ? 4.1 : w - .2;
+    const count = boat ? 6 : bus ? 8 : van ? 4 : 2;
+    box(paint, 0, (height+.24)/2, 0, w, height-.24, length);
+    box(glass, 0, (roof+height)/2, -.09, cabin, roof-height, span);
+    box(bus ? 0xe5e7eb : paint, 0, roof, -.09, cabin+.04, .135, span+.04);
+    for (let i=0; i<=count; i++) box(paint, 0, (roof+height)/2, span*(i/count-.5)-.09, cabin+.025, roof-height, .092);
+    if (van || bus) {
+      box(bus ? 0xe5e7eb : (isLagos ? 0x121417 : 0xf8fafc), 0, height-.24, 0, w+.04, .28, length+.02);
+      box(0xe4e6df, 0, roof+.13, -.81, w*.63, .17, span*.36);
+    }
+    for (const side of [-1, 1]) {
+      box(trim, 0, .45, side*length/2, w*.94, .16, .12);
+      if (!boat) {
+        const radius = bus ? .53 : .36;
+        for (const end of [-1,1]) {
+          for (const hub of [false,true]) {
+            const r = hub ? radius*.53 : radius;
+            part(new THREE.CylinderGeometry(r,r,hub ? .33 : .31,10).rotateZ(Math.PI/2),
+              hub ? 0xabb7bb : trim, side*(w/2-.085), radius, end*length*.33);
+          }
+        }
+      }
+    }
+    body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshLambertMaterial({vertexColors:true}));
+    bodies.set(key, body);
   }
-
-  const lights = new THREE.Mesh(
-    new THREE.BoxGeometry(1.7, 0.35, 0.25),
-    new THREE.MeshBasicMaterial({ color: 0xfef08a })
-  );
-  lights.position.set(0, 1.0, kind === "brt" ? 5.3 : kind === "ferry" ? 7.0 : 2.75);
+  g.add(body.clone());
+  const frontZ = length / 2 + .055;
+  const lights = new THREE.Mesh(lightPair, headlight);
+  lights.position.set(0, .8, frontZ);
   g.add(lights);
-
+  if (!boat) {
+    const tail = new THREE.Mesh(lightPair, tailLight);
+    tail.position.set(0, .8, -frontZ);
+    g.add(tail);
+  }
   return g;
 }
+
+const lightPair = mergeGeometries([-1, 1].map(side =>
+  new THREE.BoxGeometry(.37, .18, .07).translate(side*.72, 0, 0)));
+const headlight = new THREE.MeshBasicMaterial({ color: 0xffefbf });
+const tailLight = new THREE.MeshBasicMaterial({ color: 0xed3428 });
 
 export const PEDESTRIAN_NAMES = [
   "Amina",

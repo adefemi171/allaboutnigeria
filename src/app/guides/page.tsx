@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Landscape } from "@/components/guides/Landscape";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { SURVIVAL_GUIDES } from "@/data/guides";
@@ -58,11 +59,12 @@ export default function GuidesIndexPage() {
             ALL ABOUT NIGERIA · GUIDES
           </p>
           <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-5xl">
-            The Lagos &amp; Nigeria survival guides.
+            Living in <span className="local-accent">Nigeria</span>
           </h1>
-          <p className="mt-3 max-w-2xl text-sm text-[#b6b4ad]">
-            Step-by-step, street-tested guides written in plain English—covering leases, NIN/BVN, fintech wallets, solar power, CAC incorporation, and getting across Lagos Lagoon.
+          <p className="mt-3 max-w-2xl text-base text-[#bad0cc]">
+            Find a home, register for NIN and BVN, or plan your commute across Lagos Lagoon.
           </p>
+          <Landscape />
 
           <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex max-w-md flex-1 items-center rounded-xl border border-white/15 bg-[#121215] px-3.5 py-2.5">

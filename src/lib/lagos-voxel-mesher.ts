@@ -277,6 +277,10 @@ export function buildChunkGeometry(
   const landTopY = 1.6;
   const idx = (x: number, z: number) => z * gridW + x;
 
+  // Greedy rectangles for level terrain. Keep the shoreline, structures and
+  // road lamps at their original coordinates, including at chunk boundaries.
+  const covered = new Uint8Array(CHUNK_CELLS * CHUNK_CELLS);
+  const local = (x: number, z: number) => (z - startZ) * CHUNK_CELLS + x - startX;
   for (let gz = startZ; gz < endZ; gz++) {
     const wz0 = gz * cellM - halfHM;
     const wz1 = wz0 + cellM;
@@ -301,20 +305,27 @@ export function buildChunkGeometry(
         const g = Math.max(0, Math.min(1, base[1] + jitter));
         const b = Math.max(0, Math.min(1, base[2] + jitter));
 
-        // Top ground quad
-        pushQuad(
-          wx0, landTopY, wz1,
-          wx1, landTopY, wz1,
-          wx1, landTopY, wz0,
-          wx0, landTopY, wz0,
-          0, 1, 0,
-          r, g, b,
-          s === 4 && hashCell(gx * 3, gz * 7) > 0.86 ? 0.65 : 0,
-          s === 4 && hashCell(gx * 3, gz * 7) > 0.86 ? 0.48 : 0,
-          s === 4 && hashCell(gx * 3, gz * 7) > 0.86 ? 0.2 : 0
-        );
-
-        // Side cliffs only where bordering water
+        if (!covered[local(gx, gz)]) {
+          let right = gx + 1, bottom = gz + 1;
+          // Arterials retain their individual lamp colours.
+          if (s !== 4) {
+            while (right < endX && !covered[local(right, gz)] && surface[idx(right, gz)] === s) right++;
+            rows: while (bottom < endZ) {
+              for (let x = gx; x < right; x++) {
+                if (covered[local(x, bottom)] || surface[idx(x, bottom)] !== s) break rows;
+              }
+              bottom++;
+            }
+          }
+          for (let z = gz; z < bottom; z++) covered.fill(1, local(gx, z), local(right, z));
+          const endXWorld = right * cellM - halfWM, endZWorld = bottom * cellM - halfHM;
+          const lamp = s === 4 && hashCell(gx * 3, gz * 7) > 0.86;
+          pushQuad(
+            wx0, landTopY, endZWorld, endXWorld, landTopY, endZWorld,
+            endXWorld, landTopY, wz0, wx0, landTopY, wz0,
+            0, 1, 0, ...base, lamp ? 0.65 : 0, lamp ? 0.48 : 0, lamp ? 0.2 : 0
+          );
+        }
         const nWater = gz > 0 ? surface[idx(gx, gz - 1)] === 0 : true;
         const sWater = gz < gridH - 1 ? surface[idx(gx, gz + 1)] === 0 : true;
         const wWater = gx > 0 ? surface[idx(gx - 1, gz)] === 0 : true;

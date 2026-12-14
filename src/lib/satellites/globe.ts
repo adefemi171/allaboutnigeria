@@ -342,12 +342,11 @@ export class SatelliteGlobe {
     this.buildMarker();
     this.bindInput();
 
-    // A phone draws every other frame while nothing moves, and none at
-    // all while the globe is off the screen.
     this.stopLoop = renderLoop(
       container,
-      (now) => this.step(now),
+      (now, visible) => this.step(now, visible),
       () => this.moving(),
+      () => !!this.replay,
     );
   }
 
@@ -885,7 +884,8 @@ export class SatelliteGlobe {
     this.footprint.geometry.setFromPoints(ring);
   }
 
-  private step(now: number): void {
+  private lastDraw = 0;
+  private step(now: number, visible: boolean): void {
     const time = this.clock(now);
     const date = new Date(time);
     // Live, the satellites barely move in half a second. A replay that
@@ -919,9 +919,11 @@ export class SatelliteGlobe {
       }
     }
 
-    // Ease the camera towards its goal, the short way round.
+    // The replay clock and linked image remain active below the globe.
+    if (!visible) return;
     const { view, goal } = this;
-    const a = 0.12;
+    const a = 1 - Math.exp(-Math.min(.1, (now-this.lastDraw)/1000)*7.7);
+    this.lastDraw = now;
     view.lat += (goal.lat - view.lat) * a;
     view.lon += turn(view.lon, goal.lon) * a;
     view.dist *= Math.exp(Math.log(goal.dist / view.dist) * a);

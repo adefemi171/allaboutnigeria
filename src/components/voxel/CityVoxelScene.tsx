@@ -1,5 +1,9 @@
 "use client";
 
+import { createSky } from "@/lib/city-sky";
+import { cityMaterial, shadowUpdates } from "@/lib/city-light";
+import { TouchSetting, pulse, onControlTouch } from "@/components/TouchFeedback";
+
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -326,6 +330,7 @@ export function CityVoxelScene({
     activeLat > 10 ? "harmattan" : "typical"
   );
   const [renderScale, setRenderScale] = useState(0.85);
+  const automatic = useRef(true);
   const [controlMode, setControlMode] = useState<ControlMode>("orbit");
   const [searchQuery, setSearchQuery] = useState("");
   const [stateSwitcherOpen, setStateSwitcherOpen] = useState(false);
@@ -557,51 +562,10 @@ export function CityVoxelScene({
     scene.add(waterPlane);
 
     const nightUniform = { value: 0.0 };
-    const voxelMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    voxelMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uNight = nightUniform;
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          "#include <common>",
-          `#include <common>
-           attribute vec3 aGlow;
-           varying vec3 vGlow;
-           varying vec3 vWorldPos;`
-        )
-        .replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
-           vGlow = aGlow;
-           vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          `#include <common>
-           uniform float uNight;
-           varying vec3 vGlow;
-           varying vec3 vWorldPos;`
-        )
-        .replace(
-          "#include <dithering_fragment>",
-          `
-           float fy = fract(vWorldPos.y / 3.0);
-           float fxz = fract((vWorldPos.x + vWorldPos.z) / 3.0);
-           if (vWorldPos.y > 2.2) {
-             float slab = smoothstep(0.0, 0.14, fy);
-             gl_FragColor.rgb *= mix(0.88, 1.0, slab);
-             float winY = step(0.26, fy) * step(fy, 0.74);
-             float winX = step(0.22, fxz) * step(fxz, 0.76);
-             gl_FragColor.rgb += vGlow * winY * winX * uNight * 1.15;
-           } else {
-             gl_FragColor.rgb += vGlow * uNight * 1.1;
-           }
-           #include <dithering_fragment>`
-        );
-    };
-
-    // Rain particle system
-    const rainCount = lite ? 1500 : 3500;
+    const voxelMat = cityMaterial(nightUniform);
+    const sky = createSky(scene, sunLight, nightUniform);
+    const refreshShadows = shadowUpdates(renderer, sunLight);
+    const rainCount = lite ? 1250 : 3200;
     const rainGeo = new THREE.BufferGeometry();
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
@@ -661,6 +625,7 @@ export function CityVoxelScene({
     } | null = null;
 
     const keysDown = new Set<string>();
+    let bumpAt = -Infinity;
     const onKeyDown = (e: KeyboardEvent) => {
       if (document.activeElement?.tagName === "INPUT") return;
       keysDown.add(e.key.toLowerCase());
@@ -1032,6 +997,7 @@ export function CityVoxelScene({
     let fpsFrames = 0;
     let currentFps = 60;
     let lastRenderScale = renderScaleRef.current;
+    let slow = 0, fast = 0;
 
     // Scratch objects, so the loop below allocates nothing per frame
     const skyColor = new THREE.Color();
@@ -1041,7 +1007,9 @@ export function CityVoxelScene({
     const move = new THREE.Vector3();
 
     const animate = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const elapsed = Math.max(0, (now - lastTime) / 1000);
+      const dt = Math.min(0.05, elapsed);
+      const loaded = builtChunks;
       lastTime = now;
 
       if (Math.abs(renderScaleRef.current - lastRenderScale) > 0.01) {
@@ -1051,7 +1019,7 @@ export function CityVoxelScene({
 
       if (gridData && pendingChunks.length > 0) {
         const startT = performance.now();
-        while (pendingChunks.length > 0 && performance.now() - startT < 12) {
+        while (pendingChunks.length > 0 && performance.now() - startT < (lite ? 6 : 9)) {
           const next = pendingChunks.shift()!;
           const geo = buildChunkGeometry(gridData, next.cx, next.cz, paletteRgb);
           builtChunks++;
@@ -1261,6 +1229,10 @@ export function CityVoxelScene({
                 gz >= 0 &&
                 gz < gridData.gridH &&
                 gridData.bHeight[gz * gridData.gridW + gx] > 0;
+              if (blocked && now - bumpAt > 800) {
+                pulse("edge");
+                bumpAt = now;
+              }
               if (!blocked) {
                 camera.position.add(move);
                 controls.target.add(move);
@@ -1279,6 +1251,8 @@ export function CityVoxelScene({
         controls.update();
       }
 
+      sky.update(skyColor, wMode);
+      refreshShadows(now, loaded !== builtChunks);
       renderer.render(scene, camera);
 
       const labelsEl = labelsLayerRef.current;
@@ -1287,6 +1261,7 @@ export function CityVoxelScene({
         const ch = renderer.domElement.clientHeight;
         const children = labelsEl.children;
         const activeLandmarks = landmarkWorldRef.current;
+        const reserved: { x:number; y:number }[] = [];
         for (let i = 0; i < activeLandmarks.length; i++) {
           const el = children[i] as HTMLElement | undefined;
           if (!el) continue;
@@ -1299,12 +1274,18 @@ export function CityVoxelScene({
             projVec.x < -1.05 || projVec.x > 1.05 || projVec.y < -1.05 || projVec.y > 1.05;
           const maxDist = lm.importance === 1 ? 6500 : lm.importance === 2 ? 3200 : 1800;
 
-          if (behind || offscreen || dist > maxDist) {
+          const sx = (projVec.x * .5 + .5) * cw;
+          const sy = (.5 - projVec.y * .5) * ch;
+          const obscured = sy < (cw < 640 ? 175 : 94) || sy > ch - 100
+            || sx < 88 || sx > cw - 88
+            || reserved.some(p => Math.abs(p.x-sx) < 184 && Math.abs(p.y-sy) < 44);
+          if (behind || offscreen || dist > maxDist || obscured) {
+            el.style.visibility = "hidden";
             el.style.opacity = "0";
             el.style.pointerEvents = "none";
           } else {
-            const sx = (projVec.x * 0.5 + 0.5) * cw;
-            const sy = (-projVec.y * 0.5 + 0.5) * ch;
+            reserved.push({x:sx,y:sy});
+            el.style.visibility = "visible";
             el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
             const fade = THREE.MathUtils.clamp(1 - (dist - maxDist * 0.65) / (maxDist * 0.35), 0.15, 1);
             el.style.opacity = String(fade);
@@ -1313,12 +1294,23 @@ export function CityVoxelScene({
         }
       }
 
-      fpsAccum += dt;
+      // Measure real frame time. The simulation delta is capped for movement.
+      if (elapsed > .5) fpsFrames = fpsAccum = 0;
+      fpsAccum += Math.min(elapsed, .5);
       fpsFrames++;
       if (fpsAccum >= 0.6) {
         currentFps = Math.round(fpsFrames / fpsAccum);
         fpsAccum = 0;
         fpsFrames = 0;
+        if (automatic.current && !pendingChunks.length) {
+          slow = currentFps < 26 ? slow + 1 : 0;
+          fast = currentFps > 53 ? fast + 1 : 0;
+          if (slow >= 3 || fast >= 5) {
+            const delta = slow ? -.10 : .05;
+            setRenderScale(scale => Math.max(.60, Math.min(1, Math.round((scale + delta) * 20) / 20)));
+            slow = fast = 0;
+          }
+        }
         setHudStats({
           fps: currentFps,
           chunks: builtChunks,
@@ -1339,12 +1331,14 @@ export function CityVoxelScene({
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       controls.dispose();
+      sky.dispose();
       disposeScene(scene);
       unmount();
     };
   }, [initialView, isLagos, isCampus, campusProfile, activeLat, activeLon, activeTitle, activeSub, stateProfile]);
 
   const handleSelectLandmark = (lm: UnifiedLandmark) => {
+    pulse("select");
     setSelectedLandmark(lm);
     setSearchQuery("");
     sceneActionsRef.current?.flyToLatLon(lm.lat, lm.lon, [-300, 175, 360]);
@@ -1365,7 +1359,7 @@ export function CityVoxelScene({
   };
 
   return (
-    <div className="relative h-full min-h-0 w-full overflow-hidden bg-[#09090b] select-none touch-none">
+    <div data-city-view onPointerDownCapture={onControlTouch} className="relative h-full min-h-0 w-full overflow-hidden bg-[#09090b] select-none touch-none">
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Floating Landmark Labels */}
@@ -1760,6 +1754,7 @@ export function CityVoxelScene({
                     {hudStats.chunks}/{hudStats.totalChunks || (isLagos ? 600 : 140)} tiles
                   </span>
                 </div>
+                <TouchSetting />
                 <div className="mt-1.5 flex items-center justify-end gap-2">
                   <span className="text-[10px] text-[#9a9891]">Render size</span>
                   <input
@@ -1768,7 +1763,8 @@ export function CityVoxelScene({
                     max={1.25}
                     step={0.05}
                     value={renderScale}
-                    onChange={(e) => setRenderScale(parseFloat(e.target.value))}
+                    aria-label="Render size"
+                    onChange={(e) => { automatic.current = false; setRenderScale(parseFloat(e.target.value)); }}
                     className="h-1 w-20 accent-[#00a862]"
                   />
                 </div>
@@ -1811,7 +1807,7 @@ export function CityVoxelScene({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#9a9891]">
-                      Sky follows device clock
+                      Sky follows Nigerian time
                     </span>
                     <button
                       type="button"

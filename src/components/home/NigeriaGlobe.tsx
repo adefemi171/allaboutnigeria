@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { pulse } from "@/components/TouchFeedback";
+
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { NIGERIA_STATES, type NigeriaStateProfile } from "@/data/nigeria-states";
 import { NIGERIA_PLACES, type NigeriaPlace } from "@/data/nigeria-places";
@@ -44,6 +46,9 @@ export function NigeriaGlobe({
   onSelectPlace,
 }: NigeriaGlobeProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const [detail, setDetail] = useState(layer === "states");
+  const overview = useRef(!detail);
+  overview.current = !detail;
   const selectedStateRef = useRef(selectedState);
   selectedStateRef.current = selectedState;
   const selectedPlaceRef = useRef(selectedPlace);
@@ -64,7 +69,7 @@ export function NigeriaGlobe({
     const lonRad = (lon * Math.PI) / 180;
     const latRad = (lat * Math.PI) / 180;
     targetRotRef.current = {
-      x: latRad + 0.06,
+      x: latRad,
       y: -lonRad - Math.PI / 2,
     };
   }, [selectedState, selectedPlace]);
@@ -75,7 +80,8 @@ export function NigeriaGlobe({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, 0, 3.1);
+    const distance = () => overview.current ? 4.4 : 1.99;
+    camera.position.set(0, 0, distance());
     const { renderer, unmount } = mountRenderer(container, camera, { alpha: true });
 
     const globeGroup = new THREE.Group();
@@ -128,8 +134,26 @@ export function NigeriaGlobe({
     let dragDist = 0;
     let prevX = 0;
     let prevY = 0;
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
+    // Expand the touch hit area without drawing a larger marker over nearby capitals.
+    const projected = new THREE.Vector3();
+    const eye = new THREE.Vector3();
+    const nearest = (event: PointerEvent, candidates: THREE.Mesh[]) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      let radius = event.pointerType === "touch" ? 18 : 10;
+      let selected: THREE.Mesh | undefined;
+      camera.getWorldPosition(eye);
+      for (const dot of candidates) {
+        if (!dot.visible) continue;
+        dot.getWorldPosition(projected);
+        if (projected.dot(eye) <= projected.lengthSq()) continue;
+        projected.project(camera);
+        const dx = (projected.x + 1) * rect.width / 2 + rect.left - event.clientX;
+        const dy = (1 - projected.y) * rect.height / 2 + rect.top - event.clientY;
+        const distance = Math.hypot(dx, dy);
+        if (distance < radius) { radius = distance; selected = dot; }
+      }
+      return selected;
+    };
 
     const onPointerDown = (e: PointerEvent) => {
       isDragging = true;
@@ -145,18 +169,16 @@ export function NigeriaGlobe({
       dragDist += Math.hypot(dx, dy);
       prevX = e.clientX;
       prevY = e.clientY;
-      targetRotRef.current.y += dx * 0.006;
-      targetRotRef.current.x = Math.max(-0.9, Math.min(0.9, targetRotRef.current.x + dy * 0.006));
+      const rate = overview.current ? .006 : .00135;
+      targetRotRef.current.y += dx * rate;
+      targetRotRef.current.x = Math.max(-0.9, Math.min(0.9, targetRotRef.current.x + dy * rate));
     };
 
     const onPointerUp = (e: PointerEvent) => {
       if (isDragging && dragDist < 6) {
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointer, camera);
-        const hit = raycaster.intersectObjects(beacons.filter((b) => b.dot.visible).map((b) => b.dot), false)[0];
-        const beacon = hit && beacons.find((b) => b.dot === hit.object);
+        const hit = nearest(e, beacons.map(b => b.dot));
+        const beacon = hit && beacons.find(b => b.dot === hit);
+        if (beacon && e.pointerType === "touch") pulse("select");
         if (beacon?.place) onSelectPlaceRef.current?.(beacon.place);
         else if (beacon?.state) onSelectStateRef.current(beacon.state);
       }
@@ -178,9 +200,10 @@ export function NigeriaGlobe({
       container,
       (now) => {
         const t = (now - startMs) / 1000;
+        camera.position.z += (distance() - camera.position.z) * .19;
         globeGroup.rotation.x += (targetRotRef.current.x - globeGroup.rotation.x) * 0.08;
         globeGroup.rotation.y += (targetRotRef.current.y - globeGroup.rotation.y) * 0.08;
-        stars.rotation.y += 0.0002;
+        stars.rotation.y = t * .012;
 
         const layer = layerRef.current;
         for (const b of beacons) {
@@ -189,15 +212,16 @@ export function NigeriaGlobe({
             layer === "all" ||
             (b.state ? layer === "states" : layer === (isUni ? "universities" : "landmarks"));
           b.dot.visible = b.halo.visible = show;
+          b.dot.scale.setScalar(overview.current ? 1 : .80);
           const active = b.place
             ? selectedPlaceRef.current?.id === b.place.id
             : !selectedPlaceRef.current && b.state!.slug === selectedStateRef.current.slug;
-          b.halo.scale.setScalar(active ? 1.5 + Math.sin(t * 4) * 0.35 : 0.9 + Math.sin(t * 2.2) * 0.12);
+          b.halo.scale.setScalar((overview.current ? 1 : .58) * (active ? 1.34 + Math.sin(t * 4) * .16 : .83));
           b.halo.material.opacity = active ? 0.98 : 0.35;
         }
         renderer.render(scene, camera);
       },
-      () => isDragging
+      () => isDragging || Math.abs(distance() - camera.position.z) > .002 || Math.abs(targetRotRef.current.x - globeGroup.rotation.x) + Math.abs(targetRotRef.current.y - globeGroup.rotation.y) > .003
     );
 
     return () => {
@@ -212,11 +236,17 @@ export function NigeriaGlobe({
   }, []);
 
   return (
+    <div className="relative">
     <div
       ref={mountRef}
       // The camera sits close enough that the globe overflows the canvas; fade its edges out
       className="h-[380px] w-full cursor-grab touch-pan-y [mask-image:radial-gradient(circle_at_center,black_55%,transparent_70%)] active:cursor-grabbing sm:h-[480px] lg:h-[540px]"
-      aria-label="Interactive 3D Earth Globe showing Nigerian states, universities, and landmarks"
+      aria-label="Interactive 3D globe of Nigeria"
     />
+    <button type="button" className="absolute left-1 top-1 rounded-xl border border-white/30 bg-[#09171cf2] px-3 text-xs font-semibold text-white shadow-lg"
+      onClick={() => setDetail(value => !value)}>
+      {detail ? "World view" : "Zoom to Nigeria"}
+    </button>
+    </div>
   );
 }

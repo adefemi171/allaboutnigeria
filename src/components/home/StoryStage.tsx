@@ -512,7 +512,7 @@ export function StoryStage({ frame, pose, active }: Props) {
         }
       }
 
-      stars.rotation.y += 0.00012;
+      stars.rotation.y = now * .0000072;
       renderer.render(scene, camera);
 
       if (!loaded && noticeRef.current) {
@@ -520,7 +520,7 @@ export function StoryStage({ frame, pose, active }: Props) {
         noticeRef.current.hidden = true;
       }
     };
-    const stop = renderLoop(container, tick, () => true);
+    const stop = renderLoop(container, tick, () => needsFrame);
 
     const skyTimer = window.setInterval(applyDeviceSky, 30000);
 

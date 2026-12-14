@@ -441,7 +441,8 @@ body {
   white-space: nowrap;
 }
 .story-label--country {
-  color: var(--signal);
+  background: #4ad8a5;
+  color: #04251b;
   font-weight: 600;
   font-size: 0.78rem;
 }
@@ -503,10 +504,11 @@ body {
   max-width: 46rem;
 }
 .scene--hero .scene__lede {
+  margin-bottom: 1rem;
   max-width: 31rem;
 }
 .scene h1 {
-  margin: 0;
+  margin: .55rem 0 .75rem;
   font-size: clamp(2.7rem, 6.2vw, 5.2rem);
   font-weight: 900;
   line-height: 0.98;
@@ -1283,4 +1285,38 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #2b4761;
+}
+
+/* Shared game and Atlas controls */
+.local-accent { color: #4ad8a5; }
+.touch-setting {
+  display: inline-flex; gap: .55rem; min-height: 44px;
+  align-items: center; font-size: .82rem; font-weight: 600; cursor: pointer;
+}
+.touch-setting input { width: 18px; height: 18px; accent-color: #4ad8a5; }
+[data-atlas-view] .atlas-focus {
+  background: radial-gradient(ellipse at 23% 38%, #12363b 0, #0c1820 58%);
+  border: 1px solid #4ad8a544;
+  border-radius: 1.25rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+[data-atlas-view] :where(button, a):focus-visible, [data-city-view] button:focus-visible {
+  outline: 2px solid #4ad8a5; outline-offset: 3px;
+}
+:is([data-atlas-view], [data-city-view]) button:enabled:active {
+  border-color: #4ad8a5; box-shadow: inset 0 0 0 2px #4ad8a588;
+}
+[data-city-view] button { -webkit-touch-callout: none; user-select: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:enabled, .nld-btn, .button):active { scale: .975; }
+}
+@media (max-width: 640px) {
+  [data-atlas-view] .atlas-focus { gap: .75rem; }
+  [data-atlas-view] .atlas-focus [aria-label^="Interactive 3D"] { height: min(68vw, 320px); }
+  [data-atlas-view] button { min-height: 42px; }
+}
+.atlas-focus button { min-height: 42px; }
+[data-city-view] button:enabled { -webkit-tap-highlight-color: transparent; }
+@media (pointer:coarse) {
+  [data-city-view] button:enabled { min-height: 40px; }
 }

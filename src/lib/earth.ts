@@ -32,7 +32,7 @@ export function mountRenderer(
   camera: THREE.PerspectiveCamera,
   options: { alpha?: boolean; onResize?: () => void } = {}
 ): { renderer: THREE.WebGLRenderer; unmount: () => void } {
-  const pixelRatio = Math.min(window.devicePixelRatio, isLiteDevice() ? 1.5 : 2);
+  const pixelRatio = Math.min(window.devicePixelRatio, isLiteDevice() ? 1.35 : 1.75);
   const renderer = new THREE.WebGLRenderer({
     alpha: options.alpha,
     // Dense screens hide the jaggies antialiasing would fix
@@ -64,24 +64,23 @@ export function mountRenderer(
   };
 }
 
-/**
- * Call `frame` on every animation frame while `container` is on screen. On lite devices
- * the rate is halved unless `busy()` says something is moving. Returns a stop function.
- */
-export function renderLoop(container: HTMLElement, frame: (nowMs: number) => void, busy?: () => boolean): () => void {
-  const lite = isLiteDevice();
+/** Draw at full speed during interaction. A replay timer can still update
+ * when its controls are visible below the offscreen globe. */
+export function renderLoop(container: HTMLElement, frame: (nowMs: number, visible: boolean) => void,
+  busy?: () => boolean, keepTime?: () => boolean): () => void {
   let onScreen = true;
   const visibility = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
   });
   visibility.observe(container);
 
-  let frameNo = 0;
+  let lastFrame = -Infinity;
   let raf = requestAnimationFrame(function tick(now) {
     raf = requestAnimationFrame(tick);
-    if (!onScreen) return;
-    if (lite && ++frameNo % 2 && !busy?.()) return;
-    frame(now);
+    if (document.hidden || (!onScreen && !keepTime?.())) return;
+    if (!busy?.() && now - lastFrame < 48) return;
+    lastFrame = now;
+    frame(now, onScreen);
   });
   return () => {
     cancelAnimationFrame(raf);
@@ -92,8 +91,11 @@ export function renderLoop(container: HTMLElement, frame: (nowMs: number) => voi
 const EARTH_VERTEX = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vNormal;
+  varying float vRim;
   void main() {
     vUv = uv;
+    vec3 eye = normalize(-(modelViewMatrix * vec4(position,1.)).xyz);
+    vRim = pow(1. - clamp(dot(normalize(normalMatrix*normal), eye),0.,1.), 3.);
     vNormal = normal;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -101,6 +103,7 @@ const EARTH_VERTEX = /* glsl */ `
 
 // Blue Marble by day, city lights by night, blended across the terminator
 const EARTH_FRAGMENT = /* glsl */ `
+  varying float vRim;
   uniform sampler2D dayMap;
   uniform sampler2D nightMap;
   uniform vec3 sunDir;
@@ -112,7 +115,9 @@ const EARTH_FRAGMENT = /* glsl */ `
     vec3 day = texture2D(dayMap, vUv).rgb;
     vec3 night = texture2D(nightMap, vUv).rgb * 1.5 + day * 0.05;
     vec3 lit = day * (0.55 + 0.6 * max(sun, 0.0));
-    gl_FragColor = vec4(mix(night, lit, smoothstep(-0.1, 0.15, sun)), opacity);
+    float noon = smoothstep(-.13, .17, sun);
+    vec3 air = vec3(.12,.37,.74) * vRim * (.18 + .71 * noon);
+    gl_FragColor = vec4(mix(night, lit * 1.18, noon) + air, opacity);
     #include <colorspace_fragment>
   }
 `;

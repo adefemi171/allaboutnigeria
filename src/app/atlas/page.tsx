@@ -1,5 +1,7 @@
 "use client";
 
+import { TouchSetting, onControlTouch } from "@/components/TouchFeedback";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
@@ -41,34 +43,39 @@ export default function AtlasPage() {
   return (
     <div className="min-h-screen bg-[#09090b]">
       <Navbar />
-      <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+      <main data-atlas-view onPointerDownCapture={onControlTouch} className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-12">
         <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <p className="font-mono-tech text-xs uppercase tracking-widest text-[#10b981]">
               NIGERIA NATIONAL ATLAS · ALL 36 STATES + FCT
             </p>
             <h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-white sm:text-5xl">
-              Every state capital in 3D voxels.
+              Explore Nigeria in <span className="local-accent">3D</span>
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-[#9a9891]">
-              Explore Nigeria&apos;s 36 states and Federal Capital Territory—compare rent, power, fiber, and jump directly into each capital&apos;s real OpenStreetMap 3D voxel diorama.
+              Pick a state to compare rent, electricity and internet access, then explore its capital from street level.
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <TouchSetting />
           <Link
             href="/feedback"
             className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-xs font-semibold text-white hover:border-[#00a862]"
           >
-            Report Missing / Wrong State Info
+            Report a correction
           </Link>
+          </div>
         </div>
 
         {/* Interactive Globe + Selected State Spotlight */}
-        <div className="grid items-center gap-8 rounded-2xl border border-white/10 bg-[#0e0e12] p-6 lg:grid-cols-12">
+        <div className="atlas-focus grid items-center gap-8 rounded-2xl border border-white/10 bg-[#0e0e12] p-6 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <NigeriaGlobe
+              layer="states"
               selectedState={selectedState}
               onSelectState={setSelectedState}
             />
+            <p className="mt-2 text-center text-xs text-[#b5c8c8]">Drag to explore or tap a capital to see its details.</p>
           </div>
           <div className="lg:col-span-6">
             <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#00a862]">

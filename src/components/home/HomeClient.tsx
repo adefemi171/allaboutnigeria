@@ -291,11 +291,9 @@ export function HomeClient() {
               9.08°N 8.68°E
               <span>{heroClock ? ` · Abuja ${heroClock}` : ""}</span>
             </p>
-            <h1>The Nigeria survival guide</h1>
+            <h1>The Nigeria <span className="local-accent">survival guide</span></h1>
             <p className="scene__lede">
-              Plain-language guides for people moving across Nigeria: a place
-              to live, NIN and BVN, a bank account, power and internet. Each
-              guide lists the official pages its facts come from.
+              Moving to Nigeria? Find a home, get your NIN and BVN, and set up banking, power and internet.
             </p>
             <p className="scene__actions">
               <Link className="button" href="/guides/moving-to-lagos">

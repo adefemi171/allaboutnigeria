@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const DAY = 86400;
 
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: process.cwd(),
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   images: {
     unoptimized: true,
   },

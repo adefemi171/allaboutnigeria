@@ -17,6 +17,22 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           persist-credentials: false
+      - name: Test the city and build the standalone server
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app \
+            -e HOME=/tmp -e NEXT_TELEMETRY_DISABLED=1 -e BUILD_STANDALONE=1 \
+            node:24-bookworm-slim sh -ec '
+              npm ci --no-audit --no-fund
+              node --test scripts/test-city.mjs
+              npm run build
+            '
+          test -s .next/standalone/server.js
+          cp -R public .next/standalone/
+          cp -R .next/static .next/standalone/.next/
+          printf '%s\n' "$GITHUB_SHA" > .next/standalone/public/deploy-revision.txt
+          tar -czf "$RUNNER_TEMP/site.tar.gz" -C .next/standalone .
       - name: Deploy this site
         env:
           DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
@@ -30,8 +46,7 @@ jobs:
           umask 077
           printf '%s\n' "$DEPLOY_KEY" >"$credentials/key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >"$credentials/known_hosts"
-          git archive --format=tar.gz "$GITHUB_SHA" |
-            ssh -T -i "$credentials/key" -o IdentitiesOnly=yes -o BatchMode=yes \
-              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$credentials/known_hosts" \
-              -o ConnectTimeout=15 -o ServerAliveInterval=15 "$DEPLOY_TARGET" \
-              "deploy nigeria $GITHUB_RUN_NUMBER"
+          ssh -T -i "$credentials/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$credentials/known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 "$DEPLOY_TARGET" \
+            "deploy nigeria $GITHUB_RUN_NUMBER" < "$RUNNER_TEMP/site.tar.gz"

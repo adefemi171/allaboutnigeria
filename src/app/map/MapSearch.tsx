@@ -99,7 +99,7 @@ export function MapSearch({
   return (
     <div className={styles.search} role="search">
       <label className="visually-hidden" htmlFor={`${list}-field`}>
-        Find a city, a university, a street
+        Find a city, campus or street
       </label>
       <input
         ref={field}
@@ -109,7 +109,7 @@ export function MapSearch({
         enterKeyHint="search"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Find a city, a university, a street"
+        placeholder="Find a city, campus or street"
         disabled={disabled}
         value={query}
         role="combobox"

@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { sunDirection } from "@/lib/sun";
 import { Aerial, type GroundMode } from "./aerial";
 import { buildGlobe, type Globe } from "./globe";
+import { FOV } from "./framing";
 import { Grid, loadGrid, type CellInfo } from "./grid";
 import { Labels, type LabelGroup, type LabelKind, type LabelSpec } from "./labels";
 import { clamp, smoothstep } from "./math";
@@ -54,7 +55,6 @@ export interface EngineOptions {
 }
 
 const RAD = Math.PI / 180;
-const FOV = 32;
 const MIN_DIST = 0.1;
 const MAX_DIST = 9000;
 const MAX_TILT = 72;
@@ -243,6 +243,11 @@ export class MapEngine {
     return { ...this.goal };
   }
 
+  highlightState(code?: string): void {
+    this.terrain.setState(this.grid.meta.states.findIndex(s => s.iso === "NG-" + code) + 1);
+    this.dirty = true;
+  }
+
   /** A good view of a named place. */
   private poseFor(place: MapPlace): Partial<Pose> {
     const [x, z] = latLonToWorld(place.lat, place.lon);
@@ -358,7 +363,7 @@ export class MapEngine {
       y: 0,
       z: 0,
       rank: 0,
-      minDistance: 6500,
+      minDistance: 8800,
       maxDistance: Infinity,
       interactive: false,
     });
@@ -398,7 +403,7 @@ export class MapEngine {
     const reach: Record<PlaceKind, [number, number, number]> = {
       // The largest cities stay on from far enough out to see the whole
       // country on a phone held upright.
-      city: [6000, 2400, 1100],
+      city: [9000, 2400, 1100],
       university: [5000, 5000, 5000],
       landmark: [5000, 5000, 2600],
     };

@@ -93,7 +93,7 @@
   display: grid;
   gap: 0.45rem;
   justify-items: start;
-  max-width: min(44rem, calc(100% - 2.2rem));
+  max-width: 46%;
   pointer-events: none;
 }
 .status {
@@ -111,7 +111,7 @@
   right: 1.1rem;
   bottom: 1rem;
   z-index: 3;
-  max-width: 40rem;
+  max-width: 46%;
   text-align: right;
 }
 .textButton {
@@ -594,9 +594,8 @@
 
 .nudge {
   position: absolute;
-  /* Beside the controls, not under them. */
-  right: calc(18.5rem + 2.2rem);
-  bottom: 3.4rem;
+  right: 1.1rem;
+  bottom: 5rem;
   z-index: 4;
   display: grid;
   border: 1px solid var(--line);
@@ -630,6 +629,51 @@
   color: var(--signal-ink);
 }
 
+.regions {
+  display: flex;
+  gap: .35rem;
+}
+.regions > * {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 .75rem;
+  color: #eef7f4;
+  font-weight: 600;
+  font-size: .86rem;
+  background: #0c202aee;
+  border: 1px solid #58767c;
+  border-radius: .55rem;
+  cursor: pointer;
+}
+.regions select {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+}
+.regions option { background: #0c202a; }
+.regions a, .fallback { color: #97f7d1; }
+.fallback { display: block; pointer-events: auto; margin-top: 1rem; text-decoration: underline; }
+.regions > *:hover { border-color: #97f7d1; }
+.left { grid-template-columns: minmax(0, 1fr); }
+.place, .overhead {
+  max-height: calc(100dvh - var(--top) - 6rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.controls summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ink-800);
+}
+.controls[open] ~ .nudge { display: none; }
+.controls[open] { z-index: 7; }
+.left:has(.results) { z-index: 8; }
+.ready .notice { visibility: hidden; }
+.hud { color: #c1ced1; text-shadow: 0 1px 3px #000; }
+
 /* ---------------------------------------------------------------- phone */
 
 @media (max-width: 720px) {
@@ -642,10 +686,12 @@
     top: calc(var(--top) + 0.45rem);
     width: calc(100% - 1.5rem);
     max-height: calc(100dvh - var(--top) - var(--controls-bar) - var(--dock) - 1.5rem);
-    overflow: auto;
-    overscroll-behavior: contain;
+    overflow: visible;
     pointer-events: none;
   }
+  .left:has(.place, .overhead) { overflow: auto; }
+  .left:has(.results) { overflow: visible; }
+  .searchField { font-size: 1rem; }
   .left > * {
     pointer-events: auto;
   }
@@ -673,7 +719,7 @@
     box-shadow: 0 -12px 40px rgb(0 0 0 / 0.35);
   }
   .controls summary {
-    position: relative;
+    position: sticky;
     justify-content: center;
     min-height: var(--controls-bar);
     padding: 1.2rem 2.6rem 0.9rem;
@@ -718,7 +764,7 @@
   .phoneOnly {
     display: block;
   }
-  /* Pinching does the rest on a phone. The way down to the streets stays. */
+  /* Keep zoom and street shortcuts reachable without a pinch gesture. */
   .nudge {
     right: 0.75rem;
     bottom: calc(var(--controls-bar) + var(--dock) + 0.65rem);
@@ -1018,6 +1064,24 @@
     scale: 3.2;
     opacity: 0;
   }
+}
+@media (max-height: 500px) {
+  .left {
+    width: min(65%, 32rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .regions > * { padding: 0 .38rem; }
+  .regions a { display: none; }
+  .place, .overhead { grid-column: 1 / -1; max-height: 40dvh; }
+  .results { width: min(80vw, 22rem); max-height: 44dvh; }
+  .controls:not([open]) { width: min(29%, 13rem); }
+  .nudge .extra { display: none; }
+  .nudge { bottom: 4.2rem; }
+  .foot .hud, .credit { font-size: .55rem; }
+  .credit { max-width: 44%; }
+}
+@media (max-height: 500px) and (max-width: 720px) {
+  .controls:not([open]) { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .labels :global(.map-label--country::before) {

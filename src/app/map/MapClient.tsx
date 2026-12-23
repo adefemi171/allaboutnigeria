@@ -5,6 +5,9 @@
 // canvas and the labels laid over it; React owns everything else.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import regions from "@/data/state-regions.json";
+import { countryBounds, frameRegion, mapInsets } from "@/lib/map/framing";
 import { isLiteDevice } from "@/lib/earth";
 import type { MapEngine, Picked, Pose } from "@/lib/map/engine";
 import type { MapPlace } from "@/lib/map/places";
@@ -17,6 +20,15 @@ import { MapSearch, type Spot } from "./MapSearch";
 import { Sources } from "./Sources";
 import styles from "./map.module.css";
 
+const nigeria = countryBounds(regions);
+function regionFor(slug: string | null) {
+  return regions.find(r => r.slug === (slug === "fct" ? "abuja" : slug));
+}
+function fit(canvas: HTMLCanvasElement, slug: string | null): Pose {
+  const {clientWidth: width, clientHeight: height} = canvas;
+  return frameRegion(regionFor(slug) ?? nigeria, width, height, mapInsets(width, height));
+}
+
 const number = new Intl.NumberFormat("en-GB");
 
 /** Camera distance (km) below which the map counts as down at the streets. */
@@ -28,13 +40,11 @@ function Readout({ picked, touch }: { picked: Picked | null; touch: boolean }) {
   if (!picked) {
     return touch ? (
       <>
-        Tap a square to read it, or a dot to see what it is. Drag, pinch and twist to move. Pinch in for
-        streets.
+        Tap a place for details. Drag to move or pinch to zoom.
       </>
     ) : (
       <>
-        Point at a square to read it. Drag to move, scroll to zoom, right-drag to turn. Zoom in for streets
-        and people.
+        Drag to move · Scroll to zoom · Right-drag to turn
       </>
     );
   }
@@ -60,7 +70,7 @@ function Readout({ picked, touch }: { picked: Picked | null; touch: boolean }) {
         Gulf of Guinea
       </>
     );
-  const state = <b>{cell.state?.name}</b>;
+  const state = <b>{cell.state?.name}{cell.nearBoundary && " · near state boundary (2 km grid)"}</b>;
   if (cell.kind === "water" || cell.elevation === null)
     return (
       <>
@@ -88,6 +98,9 @@ function Readout({ picked, touch }: { picked: Picked | null; touch: boolean }) {
 export function MapClient() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
+  const [region, setRegion] = useState("");
+  const [searchKey, setSearchKey] = useState(0);
+  const fitted = useRef<Pose | null>(null);
   const [engine, setEngine] = useState<MapEngine | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [touch, setTouch] = useState(false);
@@ -114,9 +127,8 @@ export function MapClient() {
         return;
       }
       const lite = isLiteDevice();
-      const narrow = window.matchMedia("(max-width: 720px)").matches;
       setTouch(window.matchMedia("(pointer: coarse)").matches);
-      const start: Pose = { x: 0, z: 30, dist: narrow ? 5600 : 2100, az: 0, tilt: 30, shiftX: 0, shiftY: 0 };
+      const start = fit(canvas, new URLSearchParams(location.search).get("state"));
       let MapEngine: typeof import("@/lib/map/engine").MapEngine;
       try {
         ({ MapEngine } = await import("@/lib/map/engine"));
@@ -165,16 +177,58 @@ export function MapClient() {
     history.replaceState(null, "", url);
   }, []);
 
+  const frame = useCallback((slug: string) => {
+    if (!engine || !canvasRef.current) return;
+    const target = regionFor(slug);
+    setRegion(target?.slug ?? "");
+    setPlace(null);
+    setSpot(null);
+    setHover(null);
+    setPinned(null);
+    setOverhead(false);
+    setSearchKey(key => key + 1);
+    engine.setMarker(null);
+    engine.highlightState(target?.code);
+    fitted.current = fit(canvasRef.current, slug);
+    engine.setGoal(fitted.current);
+    syncUrl({ state: target?.slug ?? null, place: null, at: null, name: null });
+  }, [engine, syncUrl]);
+
+  // Refit on rotation only while the user is still in the overview.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!engine || !canvas) return;
+    const observer = new ResizeObserver(() => {
+      const was = fitted.current;
+      if (!was) return;
+      const goal = engine.getGoal();
+      if ((Object.keys(was) as (keyof Pose)[]).some(k => Math.abs(goal[k] - was[k]) > .0001)) return;
+      fitted.current = fit(canvas, region);
+      engine.setGoal(fitted.current, 10);
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [engine, region]);
+
+  const leaveRegion = useCallback(() => {
+    fitted.current = null;
+    setRegion("");
+    setPinned(null);
+    engine?.highlightState();
+    engine?.setGoal({ shiftX: 0, shiftY: 0 });
+  }, [engine]);
+
   const showPlace = useCallback(
     (next: MapPlace) => {
       if (!engine) return;
+      leaveRegion();
       setPlace(next);
       setSpot(null);
       engine.setMarker(null);
       engine.flyToPlace(next);
-      syncUrl({ place: next.id, at: null, name: null });
+      syncUrl({ state: null, place: next.id, at: null, name: null });
     },
-    [engine, syncUrl],
+    [engine, syncUrl, leaveRegion],
   );
 
   const hidePlace = useCallback(() => {
@@ -190,14 +244,15 @@ export function MapClient() {
       // Only inside the country: the streets cover nothing else.
       const cell = engine.grid.cellAt(x, z);
       if (cell < 0 || !engine.grid.isNigeria(cell)) return false;
+      leaveRegion();
       setPlace(null);
       setSpot({ lat: hit.lat, lon: hit.lon, label: hit.title });
       engine.setMarker({ x, z, text: hit.title });
       engine.flyToStreets(x, z);
-      syncUrl({ place: null, at: `${hit.lat.toFixed(5)},${hit.lon.toFixed(5)}`, name: hit.title });
+      syncUrl({ state: null, place: null, at: `${hit.lat.toFixed(5)},${hit.lon.toFixed(5)}`, name: hit.title });
       return true;
     },
-    [engine, syncUrl],
+    [engine, syncUrl, leaveRegion],
   );
 
   // ---- events from the engine
@@ -228,10 +283,10 @@ export function MapClient() {
     const params = new URL(window.location.href).searchParams;
     const wanted = engine.places.find((candidate) => candidate.id === params.get("place"));
     const [lat, lon] = (params.get("at") ?? "").split(",").map(Number);
-    if (wanted) showPlace(wanted);
-    else if (Number.isFinite(lat) && Number.isFinite(lon)) {
-      showSpot({ lat, lon, title: params.get("name") || "Here" });
-    }
+    if (wanted) return showPlace(wanted);
+    if (Number.isFinite(lat) && Number.isFinite(lon) &&
+      showSpot({ lat, lon, title: params.get("name") || "Here" })) return;
+    frame(params.get("state") ?? "");
     // Once, when the map is ready.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine]);
@@ -327,7 +382,7 @@ export function MapClient() {
           className={`${styles.notice} ${failed ? styles.noticeFailed : ""}`}
           role={failed ? "alert" : undefined}
         >
-          {failed ?? "Loading the map"}
+          {failed ? <span>{failed} <Link className={styles.fallback} href="/atlas">Explore the state map</Link></span> : "Loading the map"}
         </p>
 
         <div className={styles.foot}>
@@ -363,7 +418,17 @@ export function MapClient() {
       </div>
 
       <div className={styles.left}>
-        <MapSearch places={engine?.places ?? []} onPlace={showPlace} onSpot={showSpot} disabled={!engine} />
+        <MapSearch key={searchKey} places={engine?.places ?? []} onPlace={showPlace} onSpot={showSpot} disabled={!engine} />
+        {engine && !place && !overhead && (
+          <div className={styles.regions}>
+            <select aria-label="Zoom to state or FCT" value={region} onChange={event => frame(event.target.value)}>
+              <option value="">All Nigeria</option>
+              {regions.map(r => <option key={r.slug} value={r.slug}>{r.label === "FCT" ? "FCT · Abuja" : r.label}</option>)}
+            </select>
+            <button type="button" onClick={() => frame("")}>Reset</button>
+            <Link href={region ? `/atlas?state=${region}` : "/atlas"}>Atlas</Link>
+          </div>
+        )}
         {engine && place && (
           <PlaceCard
             engine={engine}
@@ -391,7 +456,7 @@ export function MapClient() {
             <button
               key={key}
               type="button"
-              className={styles.extra}
+              className={key === "in" || key === "out" ? undefined : styles.extra}
               aria-label={label}
               title={label}
               onClick={act}

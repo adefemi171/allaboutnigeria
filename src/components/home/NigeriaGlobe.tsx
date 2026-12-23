@@ -4,7 +4,7 @@ import { pulse } from "@/components/TouchFeedback";
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { NIGERIA_STATES, type NigeriaStateProfile } from "@/data/nigeria-states";
+import { capitalFor, NIGERIA_STATES, type NigeriaStateProfile } from "@/data/nigeria-states";
 import { NIGERIA_PLACES, type NigeriaPlace } from "@/data/nigeria-places";
 import {
   NIGERIA_OUTLINE,
@@ -24,6 +24,7 @@ interface NigeriaGlobeProps {
   selectedState: NigeriaStateProfile;
   selectedPlace?: NigeriaPlace | null;
   layer?: GlobeLayer;
+  matches?: NigeriaStateProfile[];
   onSelectState: (state: NigeriaStateProfile) => void;
   onSelectPlace?: (place: NigeriaPlace) => void;
 }
@@ -42,10 +43,12 @@ export function NigeriaGlobe({
   selectedState,
   selectedPlace = null,
   layer = "all",
+  matches,
   onSelectState,
   onSelectPlace,
 }: NigeriaGlobeProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [detail, setDetail] = useState(layer === "states");
   const overview = useRef(!detail);
   overview.current = !detail;
@@ -55,6 +58,8 @@ export function NigeriaGlobe({
   selectedPlaceRef.current = selectedPlace;
   const layerRef = useRef<GlobeLayer>(layer);
   layerRef.current = layer;
+  const matchesRef = useRef(matches);
+  matchesRef.current = matches;
 
   const onSelectStateRef = useRef(onSelectState);
   onSelectStateRef.current = onSelectState;
@@ -64,8 +69,7 @@ export function NigeriaGlobe({
   const targetRotRef = useRef({ x: 0.22, y: -1.7 });
 
   useEffect(() => {
-    const lat = selectedPlace ? selectedPlace.lat : selectedState.lat;
-    const lon = selectedPlace ? selectedPlace.lon : selectedState.lon;
+    const { lat, lon } = selectedPlace ?? capitalFor(selectedState);
     const lonRad = (lon * Math.PI) / 180;
     const latRad = (lat * Math.PI) / 180;
     targetRotRef.current = {
@@ -82,7 +86,14 @@ export function NigeriaGlobe({
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     const distance = () => overview.current ? 4.4 : 1.99;
     camera.position.set(0, 0, distance());
-    const { renderer, unmount } = mountRenderer(container, camera, { alpha: true });
+    let mounted: ReturnType<typeof mountRenderer>;
+    try {
+      mounted = mountRenderer(container, camera, { alpha: true });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
+    const { renderer, unmount } = mounted;
 
     const globeGroup = new THREE.Group();
     scene.add(globeGroup);
@@ -120,7 +131,8 @@ export function NigeriaGlobe({
       beacons.push({ dot, halo, ...target });
     };
     for (const state of NIGERIA_STATES) {
-      addBeacon(state.lat, state.lon, MAJOR_SLUGS.has(state.slug) ? 0.011 : 0.008, state.accentColor, { state });
+      const { lat, lon } = capitalFor(state);
+      addBeacon(lat, lon, MAJOR_SLUGS.has(state.slug) ? 0.006 : 0.0045, state.accentColor, { state });
     }
     for (const place of NIGERIA_PLACES) {
       const color = place.category === "university" ? "#a855f7" : "#f59e0b";
@@ -210,7 +222,8 @@ export function NigeriaGlobe({
           const isUni = b.place?.category === "university";
           const show =
             layer === "all" ||
-            (b.state ? layer === "states" : layer === (isUni ? "universities" : "landmarks"));
+            (b.state ? layer === "states" && (!matchesRef.current || matchesRef.current.includes(b.state))
+              : layer === (isUni ? "universities" : "landmarks"));
           b.dot.visible = b.halo.visible = show;
           b.dot.scale.setScalar(overview.current ? 1 : .80);
           const active = b.place
@@ -235,6 +248,7 @@ export function NigeriaGlobe({
     };
   }, []);
 
+  if (unavailable) return <p role="status" className="p-6 text-center">The globe needs WebGL. Use the state map to explore Nigeria.</p>;
   return (
     <div className="relative">
     <div

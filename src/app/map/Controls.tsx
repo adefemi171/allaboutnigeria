@@ -42,7 +42,7 @@ export function Controls({
   onOverhead: (open: boolean) => void;
 }) {
   // On a phone the panel starts closed so the map is what you see first.
-  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 720px)").matches);
+  const [open, setOpen] = useState(false);
   const [live, setLive] = useState(true);
   const [local, setLocal] = useState<LocalTime>(() => toLocal(new Date()));
   const [ground, setGround] = useState<GroundMode>("model");

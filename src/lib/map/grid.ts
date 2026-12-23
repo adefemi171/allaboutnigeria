@@ -47,6 +47,8 @@ export interface CellInfo {
   lon: number;
   kind: "sea" | "land" | "water" | "abroad";
   state: StateMeta | null;
+  /** A 2 km cell can straddle a boundary. */
+  nearBoundary: boolean;
   /** Metres above sea level. Null for the sea and inland water. */
   elevation: number | null;
   /** Residents of this square, to within a few percent. */
@@ -142,6 +144,10 @@ export class Grid {
       kind:
         kind === KIND_SEA ? "sea" : kind === KIND_FOREIGN ? "abroad" : kind === KIND_NG ? "land" : "water",
       state: this.state(c),
+      nearBoundary: [-1, 1, -this.width, this.width].some(offset => {
+        const adjacent = this.state(c + offset);
+        return adjacent !== null && adjacent !== this.state(c);
+      }),
       elevation: kind === KIND_NG ? this.metres[c] : null,
       people: this.people(c),
     };

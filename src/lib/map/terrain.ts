@@ -56,6 +56,7 @@ export interface Terrain {
   /** Ground height under a point (scene km, full relief); 0 outside the grid. */
   groundAt(wx: number, wz: number): number;
   /** Show the land below a sea level (metres), or null to hide. */
+  setState(index: number): void;
   setFlood(level: number | null): void;
   /**
    * When photo is true, hide the atlas-coloured ground so the satellite
@@ -134,6 +135,9 @@ void main() {
 `;
 
 const GROUND_FRAGMENT = /* glsl */ `
+uniform sampler2D uStateIds;
+uniform vec2 uGridSize;
+uniform float uSelectedState;
 uniform vec3 uGridOrigin;
 uniform float uCell;
 varying vec3 vAlbedo;
@@ -163,6 +167,14 @@ void main() {
     float line = smoothstep(0.46 - perPixel, 0.5 - perPixel * 0.5, max(f.x, f.y));
     albedo *= 1.0 + (cellNoise(floor(g)) - 0.5) * 0.10 * show;
     albedo *= 1.0 - 0.17 * line * show;
+    // Faces may span multiple states. Read the actual grid cell, fading
+    // out the selection at street level so roads keep their own colours.
+    if (uSelectedState > 0.0) {
+      float id = texture2D(uStateIds, (floor(g) + 0.5) / uGridSize).r * 255.0;
+      float focus = smoothstep(25.0, 100.0, distance(cameraPosition, vWorld));
+      if (abs(id - uSelectedState) < 0.5) albedo = mix(albedo, vec3(0.10, 0.71, 0.48), 0.42 * focus);
+      else albedo *= 1.0 - 0.50 * focus;
+    }
   }
   vec3 colour = shade(albedo, vNormal, vec3(0.0, 1.0, 0.0), 1.0);
   if (!top) colour *= 0.86;
@@ -510,7 +522,12 @@ export function buildTerrain(grid: Grid, shared: SharedUniforms, lite: boolean):
   groundGeometry.setAttribute("aFade", new THREE.InstancedBufferAttribute(fade.slice(0, count), 1, true));
   groundGeometry.instanceCount = count;
 
+  const ids = new THREE.DataTexture(grid.flags.map(f => f & 63), W, H, THREE.RedFormat);
+  ids.needsUpdate = true;
   const gridUniforms = {
+    uStateIds: { value: ids },
+    uGridSize: { value: new THREE.Vector2(W, H) },
+    uSelectedState: { value: 0 },
     uGridOrigin: { value: new THREE.Vector3(grid.x0, 0, grid.z0) },
     uCell: { value: grid.cell },
     uLevel: { value: LEVEL },
@@ -690,6 +707,9 @@ export function buildTerrain(grid: Grid, shared: SharedUniforms, lite: boolean):
       const cell = grid.cellAt(wx, wz);
       return cell < 0 ? 0 : ground[cell];
     },
+    setState(index) {
+      gridUniforms.uSelectedState.value = index;
+    },
     setFlood(metres) {
       floodMesh.visible = metres !== null;
       if (metres !== null) floodUniforms.uFloodHeight.value = heightOf(metres);
@@ -710,6 +730,7 @@ export function buildTerrain(grid: Grid, shared: SharedUniforms, lite: boolean):
       box.dispose();
       floodGeometry.dispose();
       floodMaterial.dispose();
+      ids.dispose();
       presenceTexture.dispose();
       groundTexture.dispose();
     },

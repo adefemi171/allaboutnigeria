@@ -2,7 +2,7 @@
 // the site's own lists (src/data). This only decides how the map shows them.
 
 import { NIGERIA_PLACES, type PlaceCategory } from "@/data/nigeria-places";
-import { NIGERIA_STATES } from "@/data/nigeria-states";
+import { IKEJA, NIGERIA_STATES } from "@/data/nigeria-states";
 
 export type PlaceKind = "city" | "university" | "landmark";
 
@@ -56,6 +56,12 @@ export function mapPlaces(peopleNear: (lat: number, lon: number) => number): Map
       label: "Open the 3D city",
     },
   }));
+
+  places.push({
+    id: "city-ikeja", kind: "city", ...IKEJA, state: "Lagos State", rank: 2, streets: false,
+    blurb: "Ikeja is the capital of Lagos State.",
+    link: { href: "/atlas?state=lagos", label: "View Lagos State" },
+  });
 
   for (const state of NIGERIA_STATES) {
     for (const landmark of state.landmarks) {

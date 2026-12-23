@@ -5,7 +5,8 @@ import styles from "./map.module.css";
 const SOURCES: [what: string, credit: string][] = [
   ["Ground height", "Mapzen Terrain Tiles on AWS (SRTM, GMTED2010, ETOPO1)"],
   ["Residents", "WorldPop, University of Southampton (Global2 R2025A, CC BY 4.0), 2026 estimate"],
-  ["States", "geoBoundaries / GRID3 Nigeria (CC BY 4.0)"],
+  ["States", "geoBoundaries / GRID3 Nigeria (CC BY 4.0), approximated on a 2 km grid"],
+  ["Ikeja", "GeoNames 2338313 (CC BY 4.0)"],
   ["Neighbours, lakes and rivers", "Natural Earth"],
   ["Streets and places", "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"],
   [

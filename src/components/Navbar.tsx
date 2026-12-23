@@ -26,8 +26,8 @@ const SCENE_NAV_MOBILE = [
 ];
 
 const FULL_NAV = [
-  { href: "/atlas", label: "36 States" },
-  { href: "/map", label: "Map" },
+  { href: "/atlas", label: "States & FCT" },
+  { href: "/map", label: "3D Map" },
   { href: "/places", label: "Universities" },
   { href: "/explore/abuja", label: "3D Cities" },
   { href: "/sky", label: "Sky" },

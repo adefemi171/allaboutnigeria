@@ -40,6 +40,14 @@ export interface NigeriaStateProfile {
   rockFormations?: { lat: number; lon: number; radiusM: number; heightM: number }[];
 }
 
+// Lagos city remains the centre for the existing city explorer. The state
+// capital has its own pin. https://www.geonames.org/2338313/ikeja.html
+export const IKEJA = { name: "Ikeja", lat: 6.59651, lon: 3.34205 };
+
+export function capitalFor(profile: NigeriaStateProfile) {
+  return profile.slug === "lagos" ? IKEJA : { name: profile.capital, lat: profile.lat, lon: profile.lon };
+}
+
 export const NIGERIA_STATES: NigeriaStateProfile[] = [
   {
     slug: "lagos",

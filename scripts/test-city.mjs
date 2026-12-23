@@ -1,4 +1,6 @@
 // Run with Node 22.18+ using node --test scripts/test-city.mjs
+// The deploy workflow runs this entry point for all map regressions.
+import "./test-states.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";

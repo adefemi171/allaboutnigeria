@@ -242,7 +242,7 @@ export class Labels {
         const right = sx + w / 2 + pad;
         const top = (below ? sy - h : sy - h / 2) - pad;
         const bottom = (below ? sy : sy + h / 2) + pad;
-        let room = true;
+        let room = left >= 0 && right <= width && top >= 0 && bottom <= height;
         for (const [l, t, r, b] of placed) {
           if (left < r && right > l && top < b && bottom > t) {
             room = false;
@@ -260,6 +260,14 @@ export class Labels {
         }
       }
 
+      // Reserve a small hit area for dots too. With dense campus data,
+      // dozens of overlapping buttons otherwise sit on top of city names.
+      if (visible && dot) {
+        const radius = 8;
+        visible = sx > radius && sx < width - radius && sy > radius && sy < height - radius &&
+          !placed.some(([l,t,r,b]) => sx+radius > l && sx-radius < r && sy+radius > t && sy-radius < b);
+        if (visible) placed.push([sx-radius,sy-radius,sx+radius,sy+radius]);
+      }
       if (visible) {
         const x = Math.round(sx * 2) / 2;
         const y = Math.round(sy * 2) / 2;

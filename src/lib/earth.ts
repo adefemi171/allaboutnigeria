@@ -1,3 +1,4 @@
+import outline from "@/data/nigeria-outline.json";
 import * as THREE from "three";
 import { subsolarPoint } from "@/lib/sun";
 
@@ -14,12 +15,8 @@ export function latLonToVec3(lat: number, lon: number, radius: number, out = new
   );
 }
 
-/** Rough outline of Nigeria as [lon, lat], closed. */
-export const NIGERIA_OUTLINE: [number, number][] = [
-  [2.7, 6.4], [2.8, 9.2], [3.6, 11.7], [4.2, 13.7], [6.6, 13.0], [9.0, 12.9],
-  [11.0, 13.2], [13.5, 13.7], [14.2, 12.4], [13.4, 10.3], [11.9, 8.7],
-  [10.0, 6.7], [8.6, 4.9], [7.5, 4.3], [6.4, 4.2], [5.0, 4.8], [4.5, 5.5], [2.7, 6.4],
-];
+/** Derived from the 2 km GRID3 state grid, in [longitude, latitude] order. */
+export const NIGERIA_OUTLINE = outline as [number, number][];
 
 /** Phones and tablets get half-size textures and fewer pixels. */
 export function isLiteDevice(): boolean {
